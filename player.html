@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مشغل الفيديو الشامل</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+<style>
+:root{--bg:#0b0a10;--panel:#15131e;--panel2:#1d1a29;--line:#2d283d;--txt:#f2eef8;--mut:#a49bb7;--pink:#ff3d71;--purple:#8b5cf6;--gold:#ffc46b;--ok:#38d39f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,'Cairo',Arial,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:inherit;text-decoration:none}
+#app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;height:100dvh}
+#top{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);z-index:20;flex-wrap:wrap}
+#brand{font-weight:900;font-size:15px;display:flex;align-items:center;gap:8px;margin-inline-end:4px;white-space:nowrap}
+#brand b{color:var(--pink)}
+#urlInput{flex:1;min-width:180px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;outline:none;direction:ltr;text-align:left}
+#urlInput:focus{border-color:var(--purple)}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:12.5px;font-weight:700;white-space:nowrap;transition:.15s}
+.btn:hover{background:#272235;border-color:#463d61}
+.btn.primary{background:linear-gradient(135deg,var(--pink),#ff5f89);border-color:transparent;color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.small{padding:6px 10px;font-size:11.5px}
+#stage{position:relative;background:#000;overflow:hidden;min-width:0;min-height:0}
+#video,#embed{position:absolute;inset:0;width:100%;height:100%;background:#000;object-fit:contain}
+#embed{border:0;display:none}
+#stage.pseudo-fs{position:fixed!important;inset:0!important;z-index:99999!important;width:100vw!important;height:100dvh!important}
+#stage.pseudo-fs #top,#stage.pseudo-fs #side{display:none!important}
+#adLayer{position:absolute;inset:0;z-index:60;display:none;background:radial-gradient(circle at 50% 20%,rgba(255,61,113,.18),transparent 40%),rgba(6,5,10,.97);align-items:center;justify-content:center;padding:14px;overflow-y:auto}
+#adLayer.on{display:flex}
+.ad-card{width:min(94%,440px);background:linear-gradient(180deg,#251f31,#12101a);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:18px;text-align:center;box-shadow:0 22px 70px rgba(0,0,0,.6)}
+.ad-icon{width:52px;height:52px;margin:0 auto 10px;border-radius:16px;background:linear-gradient(135deg,var(--pink),var(--purple));display:grid;place-items:center;font-size:22px}
+.ad-title{font-size:16px;font-weight:900;margin-bottom:6px}
+.ad-note{font-size:12px;color:#c9c1d8;line-height:1.6;margin-bottom:10px}
+.ad-banner{width:100%;min-height:250px;display:grid;place-items:center;overflow-x:auto;margin:8px 0;border-radius:10px;background:#0c0b13;direction:ltr}
+.ad-banner iframe{width:300px;height:250px;border:0;flex:0 0 auto}
+.ad-video{width:100%;max-height:45vh;background:#000;border-radius:10px;display:none}
+.ad-status{font-size:12px;color:var(--gold);margin:6px 0}
+.ad-actions{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.ad-skip{width:100%;min-height:48px;border-radius:12px;background:linear-gradient(135deg,var(--pink),#ff5c85);color:#fff;font-weight:900;font-size:14px}
+.ad-premium{width:100%;min-height:40px;border-radius:11px;background:rgba(139,92,246,.16);border:1px solid rgba(160,128,255,.35);color:#fff;font-weight:800;font-size:12.5px}
+.ad-close{font-size:11.5px;color:var(--mut);margin-top:6px}
+#centerPlay{position:absolute;inset:0;margin:auto;width:70px;height:70px;border-radius:50%;background:rgba(15,12,26,.7);border:1px solid rgba(195,143,252,.45);display:none;place-items:center;font-size:26px;z-index:30;color:#fff}
+#centerPlay.on{display:grid}
+#buffering{position:absolute;top:14px;inset-inline-start:14px;z-index:31;padding:7px 12px;border-radius:999px;background:rgba(0,0,0,.65);font-size:12px;display:none;align-items:center;gap:8px}
+#buffering.on{display:flex}
+.spin{width:14px;height:14px;border:2px solid #ffffff40;border-top-color:var(--pink);border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#controls{position:absolute;inset-inline:0;bottom:0;z-index:40;padding:70px 14px 10px;background:linear-gradient(to top,rgba(0,0,0,.92),rgba(0,0,0,.45) 60%,transparent);transition:opacity .25s;direction:ltr}
+#controls.hide{opacity:0;pointer-events:none}
+#titleBar{direction:rtl;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#titleText{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#titleMeta{font-size:11px;color:var(--gold);white-space:nowrap}
+#seek{position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+#track{position:relative;width:100%;height:5px;border-radius:3px;background:#ffffff40}
+#buffer{position:absolute;inset-block:0;left:0;width:0;background:#ffffff35;border-radius:3px}
+#fill{position:absolute;inset-block:0;left:0;width:0;background:var(--pink);border-radius:3px}
+#knob{position:absolute;top:50%;left:0;width:13px;height:13px;margin-left:-6.5px;transform:translateY(-50%);border-radius:50%;background:#fff;box-shadow:0 2px 8px #0008}
+#seekTip{position:absolute;bottom:24px;left:0;transform:translateX(-50%);background:#000c;padding:3px 7px;border-radius:6px;font-size:11px;pointer-events:none;display:none}
+#ctrlRow{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}
+.ctrl{min-width:34px;height:34px;padding:0 8px;border-radius:9px;background:rgba(255,255,255,.08);font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#fff}
+.ctrl:hover{background:rgba(255,255,255,.18)}
+.ctrl.active{color:var(--pink)}
+#time{font-size:11.5px;color:#ddd;font-variant-numeric:tabular-nums;min-width:96px;text-align:center}
+#vol{width:78px;accent-color:var(--pink);cursor:pointer}
+.spacer{flex:1}
+.pop{position:absolute;bottom:52px;left:10px;background:rgba(20,17,30,.97);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:150px;max-height:46vh;overflow-y:auto;display:none;z-index:50;direction:rtl}
+.pop.on{display:block}
+.pop button{display:block;width:100%;text-align:start;padding:8px 10px;border-radius:8px;font-size:12px;color:#eee}
+.pop button:hover,.pop button.on{background:rgba(255,61,113,.18);color:var(--pink);font-weight:800}
+#msg{position:absolute;top:14px;inset-inline-end:14px;z-index:45;max-width:60%;padding:9px 13px;border-radius:10px;background:rgba(20,17,30,.94);border:1px solid var(--line);font-size:12px;line-height:1.5;display:none}
+#msg.on{display:block}
+#msg.err{border-color:#ff5c7c;color:#ffc9d4}
+#side{background:var(--panel);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#sideHead{padding:12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#sideHead b{font-size:13.5px}
+#adMode{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:11.5px}
+#sideTabs{display:flex;border-bottom:1px solid var(--line)}
+#sideTabs button{flex:1;padding:9px 4px;font-size:12px;font-weight:700;color:var(--mut);border-bottom:2px solid transparent}
+#sideTabs button.on{color:var(--pink);border-bottom-color:var(--pink)}
+#sideBody{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+#sideBody.empty{align-items:center;justify-content:center;color:var(--mut);font-size:12.5px;text-align:center;padding:20px}
+.item{background:var(--panel2);border:1px solid transparent;border-radius:10px;padding:9px 10px;display:flex;align-items:center;gap:8px;font-size:12px}
+.item.on{border-color:var(--pink);background:rgba(255,61,113,.12)}
+.item .idx{color:var(--mut);font-size:11px;min-width:24px}
+.item .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.item .del{color:var(--mut);font-size:15px;padding:2px 5px}
+.item .del:hover{color:var(--pink)}
+.epgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:4px}
+.epcell{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 2px;text-align:center;font-size:12px;font-weight:700}
+.epcell.on{background:var(--pink);border-color:var(--pink);color:#fff}
+#sideFoot{padding:9px 12px;border-top:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
+#sideFoot .btn{flex:1}
+#log{font-family:ui-monospace,monospace;font-size:10.5px;line-height:1.55;color:#b9b0cc;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left}
+#hiddenFile{display:none}
+@media(max-width:860px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}#side{display:none}#side.mobile-on{display:flex;position:fixed;inset:0;z-index:200}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="brand">◉ <b>D4A</b> مشغل شامل</div>
+    <input id="urlInput" placeholder="الصق رابط حلقة / فيديو / قائمة روابط (سطر لكل رابط)..." spellcheck="false">
+    <button class="btn primary" id="playBtn">تشغيل</button>
+    <button class="btn" id="addBtn">إضافة للقائمة</button>
+    <button class="btn" id="fileBtn">ملف</button>
+    <button class="btn" id="sideBtn">القائمة</button>
+    <button class="btn" id="testBtn">فحص ذاتي</button>
+    <input type="file" id="hiddenFile" accept="video/*,.m3u,.m3u8,.txt,.srt,.vtt" multiple>
+  </div>
+
+  <div id="stage">
+    <video id="video" playsinline webkit-playsinline></video>
+    <iframe id="embed" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+
+    <div id="buffering"><span class="spin"></span><span id="bufText">جاري التحميل...</span></div>
+    <div id="msg"></div>
+    <button id="centerPlay" aria-label="تشغيل">▶</button>
+
+    <div id="adLayer">
+      <div class="ad-card">
+        <div class="ad-icon">▶</div>
+        <div class="ad-title" id="adTitle">استمر في المشاهدة</div>
+        <div class="ad-note" id="adNote">سيتم فتح الإعلان في خطوتين، ثم يمكنك متابعة المشاهدة.</div>
+        <div class="ad-banner" id="adBanner"></div>
+        <video class="ad-video" id="adVideo" playsinline></video>
+        <div class="ad-status" id="adStatus"></div>
+        <div class="ad-actions">
+          <button class="ad-skip" id="adAction">فتح الإعلان والمتابعة</button>
+          <button class="ad-premium" id="adPremium">مشاهدة بدون إعلانات</button>
+          <button class="ad-close" id="adClose">تخطي وإغلاق الإعلان</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="controls">
+      <div id="titleBar">
+        <span id="titleText">لا يوجد فيديو</span>
+        <span id="titleMeta"></span>
+      </div>
+      <div id="seek">
+        <div id="track"><div id="buffer"></div><div id="fill"></div><div id="knob"></div></div>
+        <div id="seekTip">0:00</div>
+      </div>
+      <div id="ctrlRow">
+        <button class="ctrl" id="cPlay" title="تشغيل/إيقاف">▶</button>
+        <button class="ctrl" id="cBack" title="-10 ث">↩</button>
+        <button class="ctrl" id="cFwd" title="+10 ث">↪</button>
+        <button class="ctrl" id="cPrev" title="الحلقة السابقة">⏮</button>
+        <button class="ctrl" id="cNext" title="الحلقة التالية">⏭</button>
+        <span id="time">0:00 / 0:00</span>
+        <button class="ctrl" id="cMute" title="كتم">🔊</button>
+        <input type="range" id="vol" min="0" max="1" step="0.02" value="1">
+        <span class="spacer"></span>
+        <button class="ctrl" id="cSubs" title="الترجمة">CC</button>
+        <button class="ctrl" id="cSpeed" title="السرعة">1x</button>
+        <button class="ctrl" id="cQual" title="الجودة">HD</button>
+        <button class="ctrl" id="cLoop" title="تكرار">↻</button>
+        <button class="ctrl" id="cSnap" title="لقطة">📷</button>
+        <button class="ctrl" id="cPip" title="نافذة مصغرة">⧉</button>
+        <button class="ctrl" id="cFull" title="ملء الشاشة">⛶</button>
+      </div>
+    </div>
+
+    <div class="pop" id="popSubs"></div>
+    <div class="pop" id="popSpeed"></div>
+    <div class="pop" id="popQual"></div>
+  </div>
+
+  <aside id="side">
+    <div id="sideHead">
+      <b>قائمة الروابط</b>
+      <select id="adMode">
+        <option value="site">الإعلانات: مثل الموقع</option>
+        <option value="skip">الإعلانات: تخطي تلقائي</option>
+        <option value="off">بدون إعلانات</option>
+      </select>
+    </div>
+    <div id="sideTabs">
+      <button class="on" data-tab="list">القائمة</button>
+      <button data-tab="eps">الحلقات</button>
+      <button data-tab="log">السجل</button>
+    </div>
+    <div id="sideBody" class="empty">الصق رابطًا في الأعلى أو حمّل قائمة الروابط</div>
+    <div id="sideFoot">
+      <button class="btn small" id="loadAllBtn">كل الروابط</button>
+      <button class="btn small" id="clearBtn">مسح</button>
+      <button class="btn small" id="exportBtn">تصدير M3U</button>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const video=$('#video'), embed=$('#embed'), stage=$('#stage');
+const urlInput=$('#urlInput'), sideBody=$('#sideBody');
+const S={playlist:[],index:-1,meta:null,hls:null,dash:null,adMode:'site',
+  adRunning:false,vastUrl:'',tab:'list',controlsHide:null,episodeCount:0};
+
+function log(msg){
+  const t=new Date().toLocaleTimeString('ar-EG',{hour12:false});
+  const box=$('#log');
+  if(S.tab!=='log') return;
+  box.textContent+=`[${t}] ${msg}\n`;
+  box.scrollTop=box.scrollHeight;
+}
+function toast(msg,err){
+  const m=$('#msg');
+  m.textContent=msg;m.className='on'+(err?' err':'');
+  clearTimeout(m._t);m._t=setTimeout(()=>m.className='',err?9000:4500);
+  log(msg);
+}
+function busy(on,txt){
+  $('#buffering').className=on?'on':'';
+  if(txt)$('#bufText').textContent=txt;
+}
+function fmt(s){
+  if(!isFinite(s)||s<0)return'0:00';
+  s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return (h?h+':':'')+m+':'+String(x).padStart(2,'0');
+}
+async function api(p){
+  const r=await fetch(p,{cache:'no-store'});
+  const d=await r.json().catch(()=>({ok:false,error:'استجابة غير صالحة'}));
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+
+function setTitle(t,meta){
+  $('#titleText').textContent=t||'لا يوجد فيديو';
+  $('#titleMeta').textContent=meta||'';
+}
+function resetPlayer(){
+  if(S.hls){try{S.hls.destroy()}catch(_){}S.hls=null}
+  if(S.dash){try{S.dash.reset()}catch(_){}S.dash=null}
+  video.pause();video.removeAttribute('src');video.load();
+  embed.style.display='none';embed.removeAttribute('src');
+  $('#centerPlay').className='';
+  $('#popSubs').className='pop';$('#popSpeed').className='pop';$('#popQual').className='pop';
+  $('#adLayer').className='';$('#adBanner').replaceChildren();
+  $('#adVideo').pause();$('#adVideo').removeAttribute('src');
+  S.adRunning=false;S.meta=null;
+}
+function normalizeInput(raw){
+  raw=(raw||'').trim();
+  if(!raw)return null;
+  if(raw.startsWith('#EXTM3U'))return {type:'m3u',text:raw};
+  if(raw.startsWith('/')||raw.startsWith('blob:')||raw.startsWith('file:'))return {type:'media',url:raw};
+  if(!/^https?:\/\//i.test(raw))raw='https://'+raw;
+  let u;try{u=new URL(raw)}catch(_){return null}
+  const h=u.hostname.toLowerCase(),p=u.pathname;
+  if(/d4all\./i.test(h)&&/\/watch\//i.test(p))return {type:'watch',url:raw};
+  if(/d4all\./i.test(h)&&/\/series\//i.test(p)){
+    const s=p.match(/\/series\/([^/?#]+)/);
+    if(s)return {type:'watch',url:u.origin+'/watch/'+s[1]+'/1'};
+  }
+  if(/youtube\.com|youtu\.be|m\.youtube\.com/i.test(h)){
+    let id=null;
+    const m=p.match(/\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{6,})/);
+    if(m)id=m[1];
+    else if(u.searchParams.get('v'))id=u.searchParams.get('v');
+    else if(h.includes('youtu.be'))id=p.split('/').filter(Boolean)[0];
+    if(id)return {type:'embed',url:'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3',name:'YouTube'};
+  }
+  if(/vimeo\.com/i.test(h)){
+    const m=p.match(/(\d+)/);
+    if(m)return {type:'embed',url:'https://player.vimeo.com/video/'+m[1]+'?autoplay=1',name:'Vimeo'};
+  }
+  if(/dailymotion\.com|dai\.ly/i.test(h)){
+    const m=p.match(/\/video\/([A-Za-z0-9]+)|dai\.ly\/([A-Za-z0-9]+)/);
+    if(m)return {type:'embed',url:'https://www.dailymotion.com/embed/video/'+(m[1]||m[2])+'?autoplay=1',name:'Dailymotion'};
+  }
+  if(/\.m3u8(\?|$)/i.test(raw)||/\/pv\?u=|\/rm\?u=|\/e\/m\//i.test(raw)||/narto-drama\.com\/e\//i.test(raw))return {type:'hls',url:raw};
+  if(/\.mpd(\?|$)/i.test(raw))return {type:'dash',url:raw};
+  if(/\.m3u(\?|$)/i.test(raw))return {type:'m3uUrl',url:raw};
+  if(/\.(mp4|webm|ogg|ogv|mov|m4v|mkv|ts|avi)(\?|$)/i.test(raw)||/cdn1\.d4all\.cc.*\.mp4/i.test(raw))return {type:'mp4',url:raw};
+  return {type:'guess',url:raw};
+}
+function parseM3U(text){
+  return text.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>x);
+}
+function addLinks(raw,playNow){
+  const lines=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  let added=0;
+  for(const line of lines){
+    const item=normalizeInput(line);
+    if(!item)continue;
+    if(item.type==='m3u'){
+      for(const u of parseM3U(item.text)){S.playlist.push({raw:u,label:shortLabel(u)});added++}
+    }else{
+      S.playlist.push({raw:item.url,label:shortLabel(item.url)});added++;
+    }
+  }
+  renderList();
+  if(added&&playNow)playIndex(S.playlist.length-added);
+  return added;
+}
+function shortLabel(u){
+  try{const x=new URL(u);return decodeURIComponent(x.pathname.split('/').filter(Boolean).slice(-2).join('/')||x.hostname)}
+  catch(_){return String(u).slice(0,70)}
+}
+
+function renderList(){
+  if(S.tab!=='list')return;
+  sideBody.className='';
+  sideBody.replaceChildren();
+  if(!S.playlist.length){
+    sideBody.className='empty';
+    sideBody.textContent='الصق رابطًا في الأعلى أو حمّل قائمة الروابط';
+    return;
+  }
+  const frag=document.createDocumentFragment();
+  const max=Math.min(S.playlist.length,600);
+  for(let i=0;i<max;i++){
+    const it=S.playlist[i];
+    const d=document.createElement('div');
+    d.className='item'+(i===S.index?' on':'');
+    d.innerHTML=`<span class="idx">${i+1}</span><span class="lbl" title="${esc(it.raw)}">${esc(it.label)}</span><button class="del">✕</button>`;
+    d.querySelector('.lbl').onclick=()=>playIndex(i);
+    d.querySelector('.del').onclick=()=>{S.playlist.splice(i,1);if(S.index===i){S.index=-1;resetPlayer()}else if(S.index>i)S.index--;renderList()};
+    frag.appendChild(d);
+  }
+  if(S.playlist.length>max){
+    const n=document.createElement('div');n.className='item';
+    n.textContent=`+ ${S.playlist.length-max} رابط آخر (محمّل في القائمة)`;
+    frag.appendChild(n);
+  }
+  sideBody.appendChild(frag);
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderEps(){
+  sideBody.className='';sideBody.replaceChildren();
+  const eps=S.meta&&S.meta.available_eps&&S.meta.available_eps.length?S.meta.available_eps:
+            Array.from({length:Math.min(S.meta&&S.meta.total||0,300)},(_,k)=>k+1);
+  if(!eps.length){sideBody.className='empty';sideBody.textContent='لا توجد معلومات حلقات لهذا المصدر';return}
+  const g=document.createElement('div');g.className='epgrid';
+  for(const e of eps){
+    const b=document.createElement('button');b.className='epcell'+(S.meta&&S.meta.ep===e?' on':'');
+    b.textContent=e;b.onclick=()=>{
+      if(S.meta&&S.meta.watch_url)playWatch(S.meta.watch_url.replace(/\/watch\/([^/]+)\/\d+/,m=>m.replace(/\/\d+$/,'/'+e)),false,e);
+    };g.appendChild(b);
+  }
+  sideBody.appendChild(g);
+}
+function renderLog(){
+  sideBody.className='';sideBody.replaceChildren();
+  const p=document.createElement('pre');p.id='log';p.textContent=$('#log').textContent;
+  sideBody.appendChild(p);
+}
+$('#sideTabs').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S.tab=b.dataset.tab;
+  $('#sideTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  if(S.tab==='list')renderList();else if(S.tab==='eps')renderEps();else renderLog();
+};
+
+function playIndex(i){
+  if(i<0||i>=S.playlist.length)return;
+  S.index=i;
+  renderList();
+  const item=normalizeInput(S.playlist[i].raw);
+  if(!item){toast('رابط غير صالح',true);return}
+  urlInput.value=S.playlist[i].raw;
+  if(item.type==='m3u'||item.type==='m3uUrl'){
+    if(item.type==='m3uUrl')fetch(item.url).then(r=>r.text()).then(t=>addLinks(t,false)).catch(e=>toast(e.message,true));
+    else addLinks(item.text,false);
+    return;
+  }
+  loadItem(item);
+}
+function effectiveUrl(u){
+  if(u.startsWith('/'))return u;
+  if(location.protocol==='file:')return u;
+  return u;
+}
+function attachSubtitles(subs){
+  video.querySelectorAll('track').forEach(t=>t.remove());
+  const box=$('#popSubs');box.replaceChildren();
+  const off=document.createElement('button');off.textContent='إيقاف الترجمة';off.className='on';
+  off.onclick=()=>{video.textTracks.forEach(t=>t.mode='hidden');box.querySelectorAll('button').forEach(b=>b.classList.remove('on'));off.classList.add('on');closePops()};
+  box.appendChild(off);
+  (subs||[]).forEach((s,i)=>{
+    const tr=document.createElement('track');
+    tr.kind='subtitles';tr.label='ترجمة '+(s.lang||i+1);tr.srclang=s.lang||'ar';
+    tr.src=effectiveUrl(s.url);
+    video.appendChild(tr);
+    const b=document.createElement('button');b.textContent=tr.label;
+    b.onclick=()=>{
+      video.textTracks.forEach(t=>t.mode='hidden');
+      if(video.textTracks[i])video.textTracks[i].mode='showing';
+      box.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');closePops();
+      toast('تم تفعيل '+tr.label);
+    };
+    box.appendChild(b);
+  });
+}
+function setSpeedMenu(){
+  const box=$('#popSpeed');box.replaceChildren();
+  [0.5,0.75,1,1.25,1.5,2,3].forEach(v=>{
+    const b=document.createElement('button');b.textContent=v+'x';
+    if(Math.abs(video.playbackRate-v)<0.01)b.className='on';
+    b.onclick=()=>{video.playbackRate=v;$('#cSpeed').textContent=v+'x';setSpeedMenu();closePops()};
+    box.appendChild(b);
+  });
+}
+function setQualityMenu(levels){
+  const box=$('#popQual');box.replaceChildren();
+  const auto=document.createElement('button');auto.textContent='تلقائي';auto.className='on';
+  auto.onclick=()=>{if(S.hls)S.hls.currentLevel=-1;box.querySelectorAll('button').forEach(b=>b.classList.remove('on'));auto.classList.add('on');closePops()};
+  box.appendChild(auto);
+  (levels||[]).forEach((l,i)=>{
+    const h=l.height||Math.round(l.bitrate/1000)+'k';
+    const b=document.createElement('button');b.textContent=h+'p / '+Math.round((l.bitrate||0)/1000)+'k';
+    b.onclick=()=>{if(S.hls)S.hls.currentLevel=i;box.querySelectorAll('button').forEach(b=>b.classList.remove('on'));b.classList.add('on');closePops()};
+    box.appendChild(b);
+  });
+}
+function bindVideo(){
+  video.onloadedmetadata=()=>{
+    busy(false);$('#time').textContent=fmt(0)+' / '+fmt(video.duration);
+    const k=resumeKey();
+    if(k){const pos=+(localStorage.getItem('d4ap_pos_'+k)||0);
+      if(pos>2&&pos<video.duration-5){try{video.currentTime=pos}catch(_){}}}
+    video.play().catch(()=>{$('#centerPlay').className='on'});
+  };
+  video.ontimeupdate=()=>{
+    const d=video.duration||0;
+    $('#fill').style.width=(d?video.currentTime/d*100:0)+'%';
+    $('#knob').style.left=(d?video.currentTime/d*100:0)+'%';
+    $('#time').textContent=fmt(video.currentTime)+' / '+fmt(d);
+    const k=resumeKey();if(k&&Math.floor(video.currentTime)%3===0)localStorage.setItem('d4ap_pos_'+k,String(Math.floor(video.currentTime)));
+    if(S.meta&&S.meta.ads&&S.meta.ads.interval&&S.meta.total){
+      // mid-roll gate every N episodes is handled on episode transition, not mid-playback
+    }
+  };
+  video.onprogress=()=>{
+    if(video.buffered.length&&video.duration)$('#buffer').style.width=(video.buffered.end(video.buffered.length-1)/video.duration*100)+'%';
+  };
+  video.onwaiting=()=>busy(true,'جاري التخزين...');
+  video.onplaying=()=>{busy(false);$('#centerPlay').className=''};
+  video.onpause=()=>{$('#cPlay').textContent='▶'};
+  video.onvolumechange=()=>{$('#cMute').textContent=video.muted||!video.volume?'🔇':'🔊';$('#vol').value=video.muted?0:video.volume};
+  video.onended=()=>{if(!video.loop&&S.index>=0&&S.index<S.playlist.length-1)playIndex(S.index+1)};
+  video.onerror=()=>{busy(false);toast('تعذر تشغيل هذا المصدر — جرّب تبديل السيرفر أو فتح الرابط عبر البروكسي',true)};
+}
+function resumeKey(){
+  return S.meta?(S.meta.watch_url+'/ep'+S.meta.ep):(S.index>=0&&S.playlist[S.index]?S.playlist[S.index].raw:null);
+}
+function loadSource(url,opts){
+  opts=opts||{};
+  resetPlayer();
+  busy(true,'جاري التحميل...');
+  setTitle(S.meta?((S.meta.title||'')+(S.meta.ep?' — حلقة '+S.meta.ep:'')):shortLabel(url),
+           S.meta?(S.meta.servers.length+' سيرفر'):'');
+  const isHls=/\.m3u8(\?|$)/i.test(url)||/\/pv\?u=|\/rm\?u=|\/e\/m\//i.test(url)||opts.forceHls;
+  const isDash=/\.mpd(\?|$)/i.test(url);
+  if(isHls&&typeof Hls!=='undefined'&&Hls.isSupported()){
+    const hls=new Hls({enableWorker:true,backBufferLength:60,maxBufferLength:26,
+      manifestLoadingMaxRetry:4,fragLoadingMaxRetry:8,lowLatencyMode:false});
+    S.hls=hls;
+    hls.on(Hls.Events.MANIFEST_PARSED,(ev,d)=>{setQualityMenu(d.levels);if(d.subtitleTracks&&d.subtitleTracks.length)log('مسارات ترجمة HLS: '+d.subtitleTracks.length)});
+    hls.on(Hls.Events.ERROR,(ev,d)=>{
+      if(!d.fatal)return;
+      if(d.type===Hls.ErrorTypes.NETWORK_ERROR){try{hls.startLoad()}catch(_){}}
+      else if(d.type===Hls.ErrorTypes.MEDIA_ERROR){try{hls.recoverMediaError()}catch(_){}}
+      else{busy(false);toast('خطأ HLS: '+d.details,true)}
+    });
+    hls.loadSource(url);hls.attachMedia(video);
+  }else if(isHls&&video.canPlayType('application/vnd.apple.mpegurl')){
+    video.src=url;
+  }else if(isDash&&typeof dashjs!=='undefined'){
+    S.dash=dashjs.MediaPlayer().create();
+    S.dash.initialize(video,url,true);
+    S.dash.on(dashjs.MediaPlayer.events.ERROR,()=>{busy(false);toast('خطأ DASH',true)});
+  }else{
+    video.src=url;
+  }
+}
+function loadEmbed(url,name){
+  resetPlayer();busy(false);
+  setTitle(name||'فيديو مضمّن','');
+  embed.src=url;embed.style.display='block';
+  $('#controls').style.display='none';
+  toast('تم فتح '+name+' — استخدم أزرار المشغل داخله');
+}
+async function loadItem(item,forceProxy){
+  if(item.type==='embed'){loadEmbed(item.url,item.name);return}
+  $('#controls').style.display='';
+  if(item.type==='watch'){
+    try{
+      await playWatch(item.url,false,null,forceProxy);
+    }catch(e){busy(false);toast(e.message,true)}
+    return;
+  }
+  S.meta=null;
+  let url=effectiveUrl(item.url);
+  if(forceProxy&&/^https?:\/\//i.test(url)&&location.protocol!=='file:')
+    url='/proxy?url='+encodeURIComponent(url);
+  else if(item.type==='guess'&&location.protocol!=='file:'&&/^https?:\/\//i.test(url))
+    url='/proxy?url='+encodeURIComponent(url);
+  loadSource(url,{forceHls:item.type==='hls'});
+}
+
+async function playWatch(watchUrl,rerun,epOverride,forceProxy){
+  busy(true,'جاري استخراج رابط الحلقة...');
+  let d;
+  if(location.protocol==='file:')throw new Error('شغّل proxy.py أولاً لاستخراج روابط الحلقات: python3 proxy.py');
+  let endpoint='/resolve?url='+encodeURIComponent(watchUrl);
+  if(epOverride)endpoint+='&ep='+epOverride;
+  d=await api(endpoint);
+  if(!d.ok)throw new Error(d.error||'تعذر استخراج الحلقة');
+  S.meta=d;
+  setTitle((d.title||'')+' — حلقة '+d.ep,d.servers.length+' سيرفر · '+d.total+' حلقة');
+  if(S.tab==='eps')renderEps();
+  log('تم الحل: '+d.title+' / حلقة '+d.ep+' / سيرفرات: '+d.servers.length+' / إعلانات: '+d.ads.smartlinks.length);
+  const server=forceProxy?d.servers[d.servers.length-1]:d.servers[0];
+  if(!server||!server.url)throw new Error('لا يوجد رابط فيديو في استجابة السيرفر');
+  attachSubtitles(server.subs&&server.subs.length?server.subs:d.subs);
+  const adDue=!rerun&&shouldShowAd();
+  const run=()=>loadSource(server.url,{forceHls:/\.m3u8|\/pv\?u=|\/rm\?u=|\/e\/m\//i.test(server.url)});
+  if(adDue){
+    await runAdGate(d,run);
+  }else{
+    run();
+  }
+}
+function shouldShowAd(){
+  if(S.adMode==='off')return false;
+  const it=S.meta&&S.meta.ads&&S.meta.ads.interval||3;
+  const key='d4ap_adseen_'+S.meta.watch_url;
+  let seen=+(localStorage.getItem(key)||0);
+  if(seen===0)return true;
+  if(S.meta.ep%it===0&&seen<S.meta.ep)return true;
+  return false;
+}
+function markAdSeen(){
+  if(!S.meta)return;
+  localStorage.setItem('d4ap_adseen_'+S.meta.watch_url,String(S.meta.ep));
+}
+function adBlockedBait(){
+  const b=document.createElement('div');
+  b.className='adsbox ad-banner pub_300x250 text-ad';
+  b.style.cssText='position:absolute!important;left:-9999px!important;width:300px!important;height:250px!important';
+  document.body.appendChild(b);
+  const hidden=!b.offsetHeight||getComputedStyle(b).display==='none';
+  b.remove();return hidden;
+}
+function fireBeacon(url){
+  if(!url)return;
+  try{new Image().src=url}catch(_){}
+}
+async function parseVast(xml){
+  const dur=parseFloat((xml.match(/<Duration>([^<]+)<\/Duration>/)||[])[1]||'0')||0;
+  const skip=parseInt((xml.match(/skipoffset="(\d+)"/)||[])[1]||'0',10)||0;
+  const media=[...xml.matchAll(/<MediaFile[^>]*>([^<]+)<\/MediaFile>/g)].map(m=>m[1].trim()).filter(Boolean);
+  const impressions=[...xml.matchAll(/<Impression[^>]*><!\[CDATA\[([^\]]+)\]\]><\/Impression>|<Impression[^>]*>([^<]+)<\/Impression>/g)].map(m=>m[1]||m[2]);
+  const tracking=[...xml.matchAll(/<Tracking event="([^"]+)"[^>]*><!\[CDATA\[([^\]]+)\]\]><\/Tracking>/g)].map(m=>({event:m[1],url:m[2]}));
+  return {dur,skip,media,impressions,tracking};
+}
+async function runAdGate(meta,onDone){
+  busy(false);
+  S.adRunning=true;
+  const layer=$('#adLayer'),banner=$('#adBanner'),av=$('#adVideo');
+  const action=$('#adAction'),status=$('#adStatus'),note=$('#adNote');
+  layer.className='on';banner.replaceChildren();banner.style.display='';av.style.display='none';
+  $('#adTitle').textContent='استمر في المشاهدة';
+  note.textContent='سيتم فتح الإعلان في خطوتين، ثم يمكنك متابعة المشاهدة.';
+  const steps=(meta.ads&&meta.ads.smartlinks)||[];
+  const finish=()=>{
+    S.adRunning=false;layer.className='';banner.replaceChildren();
+    av.pause();av.removeAttribute('src');av.style.display='none';
+    markAdSeen();onDone();
+  };
+  $('#adPremium').onclick=()=>{toast('تم تفعيل وضع بدون إعلانات لهذه الجلسة');S.adMode='off';$('#adMode').value='off';finish()};
+  $('#adClose').onclick=finish;
+  if(S.adMode==='skip'||!steps.length&&!S.vastUrl){
+    status.textContent='تخطي الإعلان تلقائياً...';
+    toast('تم تخطي الإعلان تلقائياً');
+    setTimeout(finish,150);return;
+  }
+  const key=meta.ads&&meta.ads.banner_key;
+  const script=meta.ads&&meta.ads.banner_script;
+  if(key&&script){
+    const f=document.createElement('iframe');f.width='300';f.height='250';f.scrolling='no';
+    f.srcdoc=`<html><body style="margin:0;padding:0;overflow:hidden"><script>atOptions={key:"${esc(key)}",format:"iframe",height:250,width:300,params:{}};<\/script><script src="${esc(script)}"><\/script></body></html>`;
+    banner.appendChild(f);
+  }
+  if(S.vastUrl){
+    try{
+      const r=await api('/vast?url='+encodeURIComponent(S.vastUrl));
+      const v=await parseVast(r.xml||'');
+      v.impressions.forEach(fireBeacon);
+      if(v.media.length){
+        av.src=effectiveUrl(v.media[0]);av.style.display='block';av.play().catch(()=>{});
+        banner.style.display='none';
+        let left=Math.ceil(v.dur),canSkip=v.skip>0;
+        const tick=setInterval(()=>{
+          left=Math.ceil(v.dur-av.currentTime);
+          status.textContent=canSkip?'يمكن تخطي الإعلان الآن':'الإعلان ينتهي خلال '+Math.max(0,left)+' ث';
+          if(!canSkip&&v.skip>0&&av.currentTime>=v.skip){canSkip=true;action.textContent='تخطي الإعلان';}
+          if(av.ended){clearInterval(tick);v.tracking.filter(x=>x.event==='complete').forEach(x=>fireBeacon(x.url));finish()}
+        },500);
+        $('#adClose').onclick=()=>{clearInterval(tick);v.tracking.filter(x=>x.event==='skip').forEach(x=>fireBeacon(x.url));finish()};
+        $('#adPremium').onclick=()=>{clearInterval(tick);S.adMode='off';$('#adMode').value='off';finish()};
+        return;
+      }
+    }catch(e){log('VAST غير متاح: '+e.message)}
+  }
+  let step=1;
+  const update=()=>{
+    action.textContent='فتح الإعلان والمتابعة — '+step+' / '+steps.length;
+    status.textContent=adBlockedBait()?'يُرجى إيقاف مانع الإعلانات ثم الضغط':'الخطوة '+step+' من '+steps.length;
+  };
+  update();
+  action.onclick=e=>{
+    e.preventDefault();
+    const target=steps[step-1];
+    if(target)window.open(target,'_blank','noopener,noreferrer');
+    if(step<steps.length){step++;update();return}
+    finish();
+  };
+}
+
+function closePops(){['#popSubs','#popSpeed','#popQual'].forEach(s=>$(s).className='pop')}
+function togglePop(id){const el=$(id),was=el.classList.contains('on');closePops();if(!was)el.className='pop on'}
+$('#cSubs').onclick=()=>togglePop('#popSubs');
+$('#cSpeed').onclick=()=>{setSpeedMenu();togglePop('#popSpeed')};
+$('#cQual').onclick=()=>togglePop('#popQual');
+$('#cPlay').onclick=()=>togglePlay();
+$('#centerPlay').onclick=()=>togglePlay();
+function togglePlay(){
+  if(embed.style.display!=='none')return;
+  if(video.paused){video.play().catch(()=>toast('المتصفح منع التشغيل التلقائي — اضغط مرة أخرى'))}
+  else video.pause();
+}
+$('#cBack').onclick=()=>video.currentTime=Math.max(0,video.currentTime-10);
+$('#cFwd').onclick=()=>video.currentTime=Math.min(video.duration||0,video.currentTime+10);
+$('#cMute').onclick=()=>{video.muted=!video.muted};
+$('#vol').oninput=e=>{video.volume=+e.target.value;video.muted=video.volume===0};
+$('#cLoop').onclick=()=>{video.loop=!video.loop;$('#cLoop').classList.toggle('active',video.loop);toast(video.loop?'تكرار مفعل':'تكرار متوقف')};
+$('#cSnap').onclick=()=>{
+  try{const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;
+    c.getContext('2d').drawImage(video,0,0);const a=document.createElement('a');
+    a.href=c.toDataURL('image/png');a.download='frame-'+Date.now()+'.png';a.click();toast('تم حفظ اللقطة');
+  }catch(e){toast('لا يمكن التقاط لقطة من هذا المصدر (CORS)',true)}
+};
+$('#cPip').onclick=()=>{
+  if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});
+  else if(document.pictureInPictureEnabled&&video.requestPictureInPicture)video.requestPictureInPicture().catch(e=>toast(e.message,true));
+};
+$('#cFull').onclick=()=>{
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  else if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>stage.classList.add('pseudo-fs'));
+  else stage.classList.add('pseudo-fs');
+};
+function goRel(delta){
+  const i=S.index+delta;
+  if(S.meta&&S.meta.available_eps&&S.meta.watch_url){
+    const cur=S.meta.available_eps.indexOf(S.meta.ep);
+    const next=S.meta.available_eps[cur+delta];
+    if(next){playWatch(S.meta.watch_url.replace(/\/(\d+)$/,'/'+next),false,next);return}
+  }
+  if(i>=0&&i<S.playlist.length)playIndex(i);
+  else toast('لا توجد حلقة أخرى');
+}
+$('#cPrev').onclick=()=>goRel(-1);
+$('#cNext').onclick=()=>goRel(1);
+
+let dragging=false;
+function seekAt(clientX){
+  const r=$('#track').getBoundingClientRect();
+  const p=Math.max(0,Math.min(1,(clientX-r.left)/r.width));
+  if(video.duration)video.currentTime=p*video.duration;
+}
+$('#seek').addEventListener('pointerdown',e=>{dragging=true;$('#seek').setPointerCapture(e.pointerId);seekAt(e.clientX)});
+$('#seek').addEventListener('pointermove',e=>{
+  const r=$('#track').getBoundingClientRect(),p=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  $('#seekTip').style.display='block';$('#seekTip').style.left=(p*100)+'%';
+  $('#seekTip').textContent=fmt(p*(video.duration||0));
+  if(dragging)seekAt(e.clientX);
+});
+$('#seek').addEventListener('pointerup',()=>dragging=false);
+$('#seek').addEventListener('pointerleave',()=>$('#seekTip').style.display='none');
+
+stage.addEventListener('mousemove',()=>{
+  $('#controls').classList.remove('hide');
+  clearTimeout(S.controlsHide);
+  S.controlsHide=setTimeout(()=>{if(!video.paused&&!S.adRunning)$('#controls').classList.add('hide')},2800);
+});
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  const k=e.key.toLowerCase();
+  if(k===' '||k==='k'){e.preventDefault();togglePlay()}
+  else if(k==='arrowleft'){video.currentTime=Math.max(0,video.currentTime-10)}
+  else if(k==='arrowright'){video.currentTime=Math.min(video.duration||0,video.currentTime+10)}
+  else if(k==='arrowup'){video.volume=Math.min(1,video.volume+0.1)}
+  else if(k==='arrowdown'){video.volume=Math.max(0,video.volume-0.1)}
+  else if(k==='f'){$('#cFull').click()}
+  else if(k==='m'){video.muted=!video.muted}
+  else if(k==='n'){goRel(1)}
+  else if(k==='p'){goRel(-1)}
+});
+
+$('#playBtn').onclick=()=>{
+  const raw=urlInput.value.trim();if(!raw)return;
+  S.playlist=[{raw,label:shortLabel(raw)}];S.index=0;renderList();
+  loadItem(normalizeInput(raw)||{type:'guess',url:raw});
+};
+$('#addBtn').onclick=()=>{
+  const n=addLinks(urlInput.value,false);
+  if(n)toast('أُضيف '+n+' رابط');
+  urlInput.value='';
+};
+$('#sideBtn').onclick=()=>$('#side').classList.toggle('mobile-on');
+$('#adMode').onchange=e=>{S.adMode=e.target.value;toast('وضع الإعلانات: '+e.target.selectedOptions[0].textContent)};
+$('#fileBtn').onclick=()=>$('#hiddenFile').click();
+$('#hiddenFile').onchange=e=>{
+  for(const f of e.target.files){
+    if(/\.(m3u|m3u8|txt)$/i.test(f.name))f.text().then(t=>addLinks(t,false));
+    else{const u=URL.createObjectURL(f);S.playlist.push({raw:u,label:f.name});renderList();if(S.playlist.length===1)playIndex(0)}
+  }
+  e.target.value='';
+};
+$('#loadAllBtn').onclick=async()=>{
+  try{
+    const r=await fetch('/all_links.m3u');
+    if(!r.ok)throw new Error('ملف all_links.m3u غير موجود بجانب player.html');
+    const t=await r.text();const n=addLinks(t,false);
+    toast('تم تحميل '+n+' رابط');
+    if(n)playIndex(0);
+  }catch(e){toast(e.message,true)}
+};
+$('#clearBtn').onclick=()=>{S.playlist=[];S.index=-1;resetPlayer();renderList();setTitle()};
+$('#exportBtn').onclick=()=>{
+  const t='#EXTM3U\n'+S.playlist.map(x=>x.raw).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'audio/x-mpegurl'}));
+  a.download='playlist.m3u';a.click();
+};
+$('#testBtn').onclick=async()=>{
+  toast('جاري الفحص الذاتي...');
+  try{
+    const d=await api('/selftest');
+    const c=d.checks||{};
+    toast('الفحص: '+(d.ok?'نجح':'جزئي')+' | resolve:'+c.resolve+' media:'+c.media+' segment:'+c.segment+' ads:'+c.ads_declared+' | hls.js:'+(typeof Hls!=='undefined')+' dash.js:'+(typeof dashjs!=='undefined'),!d.ok);
+    if(d.resolved)log('نتيجة الفحص: '+JSON.stringify(d.resolved)+' '+JSON.stringify(c));
+  }catch(e){toast('الفحص الذاتي يحتاج تشغيل proxy.py: '+e.message,true)}
+};
+
+stage.addEventListener('dragover',e=>e.preventDefault());
+stage.addEventListener('drop',e=>{
+  e.preventDefault();
+  const t=e.dataTransfer.getData('text/plain');
+  if(t){addLinks(t,true);return}
+  for(const f of e.dataTransfer.files){
+    if(/\.(m3u|m3u8|txt)$/i.test(f.name))f.text().then(x=>addLinks(x,false));
+    else{const u=URL.createObjectURL(f);S.playlist.push({raw:u,label:f.name});renderList();playIndex(S.playlist.length-1)}
+  }
+});
+
+bindVideo();
+renderList();
+const params=new URLSearchParams(location.search);
+if(params.get('vast'))S.vastUrl=params.get('vast');
+if(params.get('url')){
+  const u=params.get('url');
+  urlInput.value=u;addLinks(u,true);
+}
+})();
+</script>
+</body>
+</html>
